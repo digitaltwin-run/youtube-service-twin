@@ -38,3 +38,12 @@ test("draft API rejects undeclared fields instead of retaining credential materi
   const drafts = await (await fetch(`${base}/api/v1/drafts`)).json();
   assert.deepEqual(drafts.items, []);
 }));
+
+test("OpenAPI declares responses and the idempotency contract", async () => withServer(async (base) => {
+  const document = await (await fetch(`${base}/openapi.json`)).json();
+  assert.equal(document.openapi, "3.1.0");
+  for (const item of Object.values(document.paths)) {
+    for (const operation of Object.values(item)) assert.ok(operation.responses);
+  }
+  assert.equal(document.paths["/api/v1/drafts"].post.parameters[0].name, "Idempotency-Key");
+}));

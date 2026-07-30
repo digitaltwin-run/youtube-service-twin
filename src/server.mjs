@@ -59,12 +59,13 @@ async function body(request) {
 }
 
 function openApi() {
+  const ok = {"200": {description: "Successful response", content: {"application/json": {schema: {type: "object"}}}}};
   return {openapi: "3.1.0", info: {title: "YouTube Service Twin API", version: "0.1.0"}, paths: {
-    "/health": {get: {summary: "Liveness"}},
-    "/api/v1/observation": {get: {summary: "Safe uri-twin fact"}},
-    "/api/v1/uri-twin/map": {get: {summary: "Composed capability map without external credentials"}},
-    "/api/v1/uri-twin/resolve": {post: {summary: "Resolve a named intent without executing it"}},
-    "/api/v1/drafts": {get: {summary: "List local drafts"}, post: {summary: "Create an idempotent local launch-pack draft"}}
+    "/health": {get: {summary: "Liveness", responses: ok}},
+    "/api/v1/observation": {get: {summary: "Safe uri-twin fact", responses: ok}},
+    "/api/v1/uri-twin/map": {get: {summary: "Composed capability map without external credentials", responses: ok}},
+    "/api/v1/uri-twin/resolve": {post: {summary: "Resolve a named intent without executing it", requestBody: {required: true, content: {"application/json": {schema: {type: "object", required: ["intent"], additionalProperties: false, properties: {intent: {type: "string"}}}}}}, responses: ok}},
+    "/api/v1/drafts": {get: {summary: "List local drafts", responses: ok}, post: {summary: "Create an idempotent local launch-pack draft", parameters: [{name: "Idempotency-Key", in: "header", required: true, schema: {type: "string"}}], responses: {"201": {description: "Draft created"}, "400": {description: "Invalid input"}, "429": {description: "Local draft capacity reached"}}}}
   }};
 }
 
@@ -88,6 +89,7 @@ export function createTwinServer() {
         const key = String(request.headers["idempotency-key"] || "").trim();
         if (!key) return json(response, 400, {ok: false, error: "idempotency_key_required"});
         if (idempotency.has(key)) return json(response, 200, idempotency.get(key));
+        if (drafts.length >= 100) return json(response, 429, {ok: false, error: "draft_capacity_reached"});
         const input = await body(request);
         const pack = {...DEFAULT_PACK, ...validatePackInput(input)};
         const contentHash = `sha256:${createHash("sha256").update(JSON.stringify(pack)).digest("hex")}`;
