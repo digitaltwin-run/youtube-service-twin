@@ -1,0 +1,92 @@
+{
+  "schema": "uri-twin.baseline/v1",
+  "twin_family": "youtube-service",
+  "version": "1",
+  "summary": "Reviewed YouTube surface for preparing Subactor channel drafts and inspecting public video sources without creating an account, accepting terms or uploading.",
+  "environment": {
+    "kind": "social-service-sandbox",
+    "required_bindings": ["instance_id"],
+    "optional_bindings": ["youtube_channel_id"],
+    "isolation": "Draft state is local to one twin process. External credentials and authority are never stored in the map."
+  },
+  "services": [
+    {
+      "id": "youtube-public-reader",
+      "connector": "urirun-connector-youtube",
+      "transport": "yt-dlp",
+      "discovery_uri": "youtube://host/doctor/query/report",
+      "summary": "Credential-free public metadata, transcript and highlight queries."
+    },
+    {
+      "id": "youtube-draft-sandbox",
+      "connector": "youtube-service-twin",
+      "transport": "local-http",
+      "discovery_uri": "youtube-twin://local/service/query/observation",
+      "summary": "Local launch-pack drafts with no Google or YouTube network mutation."
+    }
+  ],
+  "resource_types": [
+    {"id": "youtube.channel-draft", "service": "youtube-draft-sandbox", "query_uri": "youtube-twin://local/drafts/query/list", "identity_fields": ["id"]}
+  ],
+  "workflows": {
+    "prepare-first-channel-draft": {"requires": ["youtube.channel.draft"], "outcome": "A local Subactor YouTube launch pack exists; nothing was sent to YouTube."},
+    "inspect-public-video": {"requires": ["youtube.video.metadata"], "outcome": "Public video metadata can be observed without credentials."},
+    "upload-approved-video": {"requires": ["youtube.video.upload"], "outcome": "An approved video may be uploaded only after a reviewed connector and external execution gate exist."}
+  },
+  "credential_handles": {
+    "youtube-oauth": {
+      "transport": "oauth2",
+      "authority": "YouTube channel scopes approved outside the twin",
+      "note": "Opaque vault handle only. It is declared for the planned upload route and is never accepted by this API."
+    }
+  },
+  "capabilities": [
+    {
+      "id": "youtube.channel.draft",
+      "effect": "command",
+      "transport": "local-http",
+      "risk": "R1",
+      "requires_credentials": [],
+      "provided_by": [{"connector": "youtube-service-twin", "uri": "youtube-twin://local/channel-draft/command/prepare"}],
+      "summary": "Prepare names, descriptions, graphics requirements, policy and connector tasks locally."
+    },
+    {
+      "id": "youtube.video.metadata",
+      "effect": "query",
+      "transport": "yt-dlp",
+      "risk": "R0",
+      "requires_credentials": [],
+      "provided_by": [{"connector": "urirun-connector-youtube", "uri": "youtube://host/video/query/metadata"}],
+      "summary": "Read public video metadata for research."
+    },
+    {
+      "id": "youtube.video.transcript",
+      "effect": "query",
+      "transport": "yt-dlp",
+      "risk": "R0",
+      "requires_credentials": [],
+      "provided_by": [{"connector": "urirun-connector-youtube", "uri": "youtube://host/transcript/query/fetch"}],
+      "summary": "Fetch available public captions without API credentials."
+    },
+    {
+      "id": "youtube.video.highlights",
+      "effect": "query",
+      "transport": "yt-dlp",
+      "risk": "R0",
+      "requires_credentials": [],
+      "requires_capabilities": ["youtube.video.metadata"],
+      "provided_by": [{"connector": "urirun-connector-youtube", "uri": "youtube://host/highlights/query/extract"}],
+      "summary": "Derive deterministic public-video highlights."
+    },
+    {
+      "id": "youtube.video.upload",
+      "status": "planned",
+      "effect": "command",
+      "transport": "https-api",
+      "risk": "R3",
+      "requires_credentials": ["youtube-oauth"],
+      "provided_by": [{"connector": "urirun-connector-youtube", "uri": "youtube://host/video/command/upload", "preconditions": ["reviewed upload connector exists", "platform account and terms handled by Founder", "content approval and external execute gate remain outside the twin"]}],
+      "summary": "Declared future upload capability. The current connector has no upload route, so it always fails closed."
+    }
+  ]
+}

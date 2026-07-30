@@ -1,0 +1,22 @@
+{
+  "name": "@digitaltwin-run/youtube-service-twin",
+  "version": "0.1.0",
+  "private": false,
+  "description": "Observable, fail-closed YouTube service twin with a local draft API and uri-twin resolution",
+  "type": "module",
+  "exports": {
+    ".": "./src/twin.mjs",
+    "./server": "./src/server.mjs"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@uri-twin/core": "git+https://github.com/uri-twin/uri-twin-core.git#v0.2.3"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "Apache-2.0"
+}

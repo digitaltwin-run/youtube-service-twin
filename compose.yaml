@@ -1,0 +1,9 @@
+services:
+  youtube-service-twin:
+    build: .
+    ports:
+      - "127.0.0.1:8082:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+    restart: unless-stopped
