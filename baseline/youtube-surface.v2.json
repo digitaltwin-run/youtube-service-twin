@@ -1,0 +1,85 @@
+{
+  "schema": "uri-twin.baseline/v1",
+  "twin_family": "youtube-service",
+  "version": "2",
+  "summary": "Reviewed YouTube surface in which digitaltwin-run resolves state and every concrete operation is owned by an urirun connector.",
+  "environment": {
+    "kind": "social-service-twin",
+    "required_bindings": ["instance_id"],
+    "optional_bindings": ["environment", "account_scope", "channel_scope"],
+    "isolation": "The twin stores connector results only. Account identifiers are represented by safe binding status and fingerprints; authority and credentials stay outside the twin."
+  },
+  "services": [
+    {
+      "id": "youtube-uri-process-api",
+      "connector": "urirun-connector-youtube",
+      "transport": "urirun",
+      "discovery_uri": "youtube://host/doctor/query/report",
+      "summary": "Concrete account-aware draft operations and credential-free public reads exposed through youtube:// URI Processes."
+    }
+  ],
+  "resource_types": [
+    {"id": "youtube.channel-draft", "service": "youtube-uri-process-api", "identity_fields": ["id", "content_hash"]}
+  ],
+  "workflows": {
+    "prepare-first-channel-draft": {"requires": ["youtube.channel.draft"], "outcome": "The connector returns an account/environment-bound launch pack; nothing is sent to YouTube."},
+    "inspect-public-video": {"requires": ["youtube.video.metadata"], "outcome": "Public video metadata can be observed without credentials."},
+    "upload-approved-video": {"requires": ["youtube.video.upload"], "outcome": "An approved video may be uploaded only after a reviewed connector route and external execution grant exist."}
+  },
+  "credential_handles": {
+    "youtube-oauth": {
+      "transport": "oauth2",
+      "authority": "YouTube channel scopes approved outside the twin",
+      "note": "Opaque vault handle only. It is declared for the planned upload route and is never accepted by this API."
+    }
+  },
+  "capabilities": [
+    {
+      "id": "youtube.channel.draft",
+      "effect": "command",
+      "transport": "urirun",
+      "risk": "R1",
+      "requires_credentials": [],
+      "provided_by": [{"connector": "urirun-connector-youtube", "uri": "youtube://host/channel-draft/command/prepare"}],
+      "summary": "Prepare names, descriptions, graphics requirements, policy and connector tasks through the concrete connector API."
+    },
+    {
+      "id": "youtube.video.metadata",
+      "effect": "query",
+      "transport": "yt-dlp",
+      "risk": "R0",
+      "requires_credentials": [],
+      "provided_by": [{"connector": "urirun-connector-youtube", "uri": "youtube://host/video/query/metadata"}],
+      "summary": "Read public video metadata for research."
+    },
+    {
+      "id": "youtube.video.transcript",
+      "effect": "query",
+      "transport": "yt-dlp",
+      "risk": "R0",
+      "requires_credentials": [],
+      "provided_by": [{"connector": "urirun-connector-youtube", "uri": "youtube://host/transcript/query/fetch"}],
+      "summary": "Fetch available public captions without API credentials."
+    },
+    {
+      "id": "youtube.video.highlights",
+      "effect": "query",
+      "transport": "yt-dlp",
+      "risk": "R0",
+      "requires_credentials": [],
+      "requires_capabilities": ["youtube.video.metadata"],
+      "provided_by": [{"connector": "urirun-connector-youtube", "uri": "youtube://host/highlights/query/extract"}],
+      "summary": "Derive deterministic public-video highlights."
+    },
+    {
+      "id": "youtube.video.upload",
+      "status": "planned",
+      "effect": "command",
+      "transport": "https-api",
+      "risk": "R3",
+      "requires_credentials": ["youtube-oauth"],
+      "provided_by": [{"connector": "urirun-connector-youtube", "uri": "youtube://host/video/command/upload", "preconditions": ["reviewed upload connector exists", "platform account and terms handled by Founder", "content approval and external execute gate remain outside the twin"]}],
+      "summary": "Declared future upload capability. The connector has no upload route, so the twin always fails closed."
+    }
+  ]
+}

@@ -1,8 +1,8 @@
 {
   "name": "@digitaltwin-run/youtube-service-twin",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": false,
-  "description": "Observable, fail-closed YouTube service twin with a local draft API and uri-twin resolution",
+  "description": "Observable, fail-closed YouTube POA orchestrator backed exclusively by connector-owned URI Processes",
   "type": "module",
   "exports": {
     ".": "./src/twin.mjs",

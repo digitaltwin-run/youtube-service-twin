@@ -2,7 +2,10 @@ import {readFileSync} from "node:fs";
 import {buildTwinFact} from "@uri-twin/core";
 import {composeMap, defineCapability, resolveIntent} from "@uri-twin/core/capability";
 
-export const baseline = JSON.parse(readFileSync(new URL("../baseline/youtube-surface.v1.json", import.meta.url), "utf8"));
+export const baseline = JSON.parse(readFileSync(new URL("../baseline/youtube-surface.v2.json", import.meta.url), "utf8"));
+
+export const YOUTUBE_CONNECTOR_ID = "urirun-connector-youtube";
+export const YOUTUBE_DISCOVERY_URI = "youtube://host/doctor/query/report";
 
 export const YOUTUBE_INTENTS = Object.freeze(Object.fromEntries(
   Object.entries(baseline.workflows).map(([name, workflow]) => [name, workflow.requires.map(String)]),
@@ -27,27 +30,29 @@ export function reviewedBaseline() {
   };
 }
 
-export function observedFromApi({drafts = []} = {}) {
+export function observedFromConnector({doctor = null, drafts = []} = {}) {
+  const ready = Boolean(doctor?.ok && doctor?.connector === "youtube");
+  const routes = ready && Array.isArray(doctor.routes) ? doctor.routes.map(String) : [];
+  const binding = ready && doctor.binding && typeof doctor.binding === "object" ? doctor.binding : {};
   return {
-    connectors: ["urirun-connector-youtube", "youtube-service-twin"],
-    routes: [
-      "youtube://host/doctor/query/report",
-      "youtube://host/video/query/metadata",
-      "youtube://host/transcript/query/fetch",
-      "youtube://host/highlights/query/extract",
-      "youtube-twin://local/channel-draft/command/prepare"
-    ],
+    connectors: ready ? [YOUTUBE_CONNECTOR_ID] : [],
+    routes,
+    bindings: {
+      environment: String(binding.environment || "unknown"),
+      account_scope: binding.account_bound ? "bound" : "unbound",
+      channel_scope: binding.channel_bound ? "bound" : "unbound",
+    },
     resources: drafts.map((draft) => ({
       type: "youtube.channel-draft",
       id: draft.id,
-      service: "youtube-draft-sandbox",
+      service: "youtube-uri-process-api",
       attributes: {state: draft.state, revision: draft.revision, content_hash: draft.content_hash},
     })),
   };
 }
 
-export function youtubeMap({drafts = [], credentials = [], instanceId = "local-youtube-sandbox", observedAt} = {}) {
-  return composeMap({baseline: reviewedBaseline(), observed: observedFromApi({drafts}), credentials, instanceId, observedAt});
+export function youtubeMap({doctor = null, drafts = [], credentials = [], instanceId = "local-youtube-twin", observedAt} = {}) {
+  return composeMap({baseline: reviewedBaseline(), observed: observedFromConnector({doctor, drafts}), credentials, instanceId, observedAt});
 }
 
 export function resolveNamedIntent(map, intent) {
@@ -56,14 +61,24 @@ export function resolveNamedIntent(map, intent) {
   return resolveIntent(map, {intent, requires});
 }
 
-export function observationFact({drafts = [], observedAt} = {}) {
+export function observationFact({doctor = null, drafts = [], observedAt} = {}) {
+  const binding = doctor?.binding && typeof doctor.binding === "object" ? doctor.binding : {};
   return buildTwinFact({
     twinType: "youtube.service",
-    instanceId: "local-youtube-sandbox",
+    instanceId: "local-youtube-twin",
     uri: "youtube-twin://local/service/query/observation",
     observedAt,
     freshnessMs: 60_000,
-    payload: {mode: "draft-and-public-read", draft_count: drafts.length, external_upload_enabled: false},
-    redacted: ["external credentials are never loaded by the twin API"],
+    payload: {
+      mode: "poa-orchestrator",
+      connector_ready: Boolean(doctor?.ok),
+      connector_version: String(doctor?.version || ""),
+      environment: String(binding.environment || "unknown"),
+      account_bound: Boolean(binding.account_bound),
+      channel_bound: Boolean(binding.channel_bound),
+      draft_count: drafts.length,
+      external_upload_enabled: false,
+    },
+    redacted: ["raw environment variables, account identifiers and credentials remain in the connector/runtime boundary"],
   });
 }
